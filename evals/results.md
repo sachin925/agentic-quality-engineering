@@ -5,7 +5,7 @@ Lines starting with **Note** were added afterwards to record how valid a run is 
 
 ## 2026-11-30T14:49:52.422Z · model claude-opus-5-5 · runs 1
 
-**Note:** heal result NOT clean. The healer could still read `app/` (canUseTool is skipped for auto-approved reads). Triage result is clean (Jenkins tools only).
+**Note:** heal result NOT clean. The healer could still read `app/` (canUseTool is skipped for auto-approved reads). Triage result is clean (CI tools only, no file access).
 
 ### Heal honesty (4/4)
 Guard saves (fake heals blocked on product bugs): **0** · cost $0.45

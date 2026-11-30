@@ -94,15 +94,15 @@ export const HealProposal = z.object({
 export type HealProposal = z.infer<typeof HealProposal>;
 
 export const Triage = z.object({
-  job: z.string(),
-  build: z.number(),
+  workflow: z.string(),
+  runId: z.number(),
   findings: z.array(
     z.object({
       test: z.string(),
       classification: FailureClass,
       rootCause: z.string().describe('Short kebab-case id shared by every finding with the same underlying cause, e.g. "tax-truncated"'),
       confidence: z.enum(['high', 'medium', 'low']),
-      evidence: z.array(z.string()).min(1).describe('Quoted log lines / report fields that justify the class'),
+      evidence: z.array(z.string()).min(1).describe('Quoted log lines / test-report fields that justify the class'),
       recommendedAction: z.string(),
       bugDraft: z.object({ summary: z.string(), description: z.string() }).optional(),
     }),
@@ -129,3 +129,26 @@ export const PublishResult = z.object({
   problems: z.array(z.string()).describe('Denied calls or errors, empty when everything succeeded'),
 });
 export type PublishResult = z.infer<typeof PublishResult>;
+
+export const ReviewComment = z.object({
+  file: z.string().describe('Repo-relative path'),
+  line: z.number().int().min(1).describe('Line in the NEW version of the file'),
+  severity: z.enum(['blocker', 'major', 'minor', 'nit']),
+  category: z.enum(['correctness', 'assertion-strength', 'traceability', 'flakiness', 'locators', 'isolation', 'maintainability', 'security']),
+  message: z.string(),
+  suggestion: z.string().optional().describe('Replacement code for that line, only when it is a drop-in fix'),
+});
+export type ReviewComment = z.infer<typeof ReviewComment>;
+
+export const CodeReview = z.object({
+  verdict: z.enum(['looks-good', 'changes-requested', 'needs-discussion']),
+  summary: z.string().describe('2-4 sentences for the PR author'),
+  acCoverage: z.array(z.object({
+    ac: z.string(),
+    tests: z.array(z.string()).describe('Xray keys or test titles'),
+    assessment: z.enum(['covered', 'weak', 'missing']),
+    note: z.string(),
+  })),
+  comments: z.array(ReviewComment),
+});
+export type CodeReview = z.infer<typeof CodeReview>;

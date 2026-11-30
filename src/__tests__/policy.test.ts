@@ -29,7 +29,7 @@ test('Custom checks can deny, and allow when they return nothing', async () => {
 test('readableDirs keeps answer keys out of reach', async () => {
   const p = canUseToolFor({ readableDirs: ['tests'] });
   assert.equal((await p('Read', { file_path: 'tests/DEMO-101/cart.spec.ts' }, opts))!.behavior, 'allow');
-  for (const f of ['app/public/app.js', 'app/bugs.md', 'fixtures/jenkins/expected-triage.json', 'tests/../evals/run.ts'])
+  for (const f of ['app/public/app.js', 'app/bugs.md', 'fixtures/github-actions/expected-triage.json', 'tests/../evals/run.ts'])
     assert.equal((await p('Read', { file_path: f }, opts))!.behavior, 'deny', f);
   assert.equal((await p('Grep', { pattern: 'BUG' }, opts))!.behavior, 'deny', 'grep without a path searches the whole repo');
 });

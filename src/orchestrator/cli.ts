@@ -4,13 +4,16 @@
 //   npm run qa -- run --story DEMO-101                 # mock mode, asks at every gate
 //   npm run qa -- run --story DEMO-101 --yes           # mock demo, auto-approves clean gates
 //   npm run qa -- run --story DEMO-101 --from heal     # resume from a stage
-//   npm run qa -- triage --story DEMO-101 --build 57   # stage 8 only, on a recorded build
+//   npm run qa -- triage --story DEMO-101 --run 57     # CI triage only, on a recorded GitHub Actions run
+//   npm run qa -- review --base origin/main            # review changed specs (add --pr N --post in CI)
 //   QA_MODE=live npm run qa -- run --story SCRUM-101   # real Jira/Xray/GitHub (see .env.example)
 import { parseArgs } from 'node:util';
 import { rmSync } from 'node:fs';
 import { configureGates } from './gates.js';
 import { runPipeline, STAGES, type Stage, type Ctx } from './stages.js';
 import { runDir } from './paths.js';
+import { changedSpecs, reviewSpecs, renderReview, postReview } from './review.js';
+import { writeFileSync, appendFileSync } from 'node:fs';
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -21,15 +24,19 @@ const { positionals, values } = parseArgs({
     from: { type: 'string' },
     to: { type: 'string' },
     yes: { type: 'boolean', default: false },
-    job: { type: 'string', default: process.env.JENKINS_JOB ?? 'demo-shop-e2e' },
-    build: { type: 'string' },
+    workflow: { type: 'string', default: process.env.QA_E2E_WORKFLOW ?? 'e2e.yml' },
+    run: { type: 'string' },
+    base: { type: 'string', default: 'origin/main' },
+    head: { type: 'string', default: 'HEAD' },
+    pr: { type: 'string' },
+    post: { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h' },
   },
 });
 
 const cmd = positionals[0] ?? 'help';
 if (values.help || cmd === 'help') {
-  console.log(`usage: qa-agents <run|triage|reset> --story KEY [--mode mock|live] [--bug all|none|<ids>] [--from stage] [--to stage] [--yes] [--job name] [--build n]
+  console.log(`usage: qa-agents <run|triage|review|reset> --story KEY [--mode mock|live] [--bug all|none|<ids>] [--from stage] [--to stage] [--yes] [--workflow e2e.yml] [--run id]
 stages: ${STAGES.join(' → ')}`);
   process.exit(0);
 }
@@ -39,6 +46,26 @@ if (cmd === 'reset') {
   console.log('reset: mock state, runs and Playwright output');
   process.exit(0);
 }
+
+if (cmd === 'review') {
+  // Standalone review of the specs changed between --base and --head (used by .github/workflows/review.yml).
+  // --post publishes a COMMENT review to --pr; that is this command's only write, so no interactive gate.
+  const specs = changedSpecs({ base: values.base!, head: values.head! });
+  const storyKey = values.story ?? specs.map((s) => /^tests\/([A-Z][A-Z0-9]+-\d+)\//.exec(s.path)?.[1]).find(Boolean);
+  console.log(`reviewing ${specs.length} changed spec(s)${storyKey ? ` for ${storyKey}` : ''}: ${specs.map((s) => s.path).join(', ') || '-'}`);
+  reviewSpecs(specs, { runDir: runDir(`review-${values.pr ?? 'local'}`), storyKey }).then(async (r) => {
+    const body = renderReview(r);
+    writeFileSync('code-review.md', body);
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, body);
+    console.log(body);
+    if (values.post) {
+      if (!values.pr) throw new Error('--post needs --pr <number>');
+      const repo = process.env.GITHUB_REPOSITORY ?? `${process.env.GITHUB_OWNER}/${process.env.GITHUB_REPO}`;
+      console.log(`posted: ${await postReview(r, specs, { mode: 'live', repo, pr: Number(values.pr) })}`);
+    }
+    process.exit(r.blockers ? 1 : 0);
+  }, (e) => { console.error(`✗ ${(e as Error).message}`); process.exit(2); });
+} else {
 
 const mode = values.mode as 'mock' | 'live';
 if (mode !== 'mock' && mode !== 'live') throw new Error('--mode must be mock or live');
@@ -53,11 +80,11 @@ const ctx: Ctx = {
   mode,
   bug: values.bug === 'none' ? '' : values.bug!,
   runDir: runDir(values.story),
-  job: values.job!,
-  build: values.build ? Number(values.build) : undefined,
+  workflow: values.workflow!,
+  runId: values.run ? Number(values.run) : undefined,
   github: {
-    owner: process.env.GITHUB_OWNER ?? 'demo-owner',
-    repo: process.env.GITHUB_REPO ?? 'quality-agents',
+    owner: process.env.GITHUB_OWNER ?? process.env.GITHUB_REPOSITORY?.split('/')[0] ?? 'demo-owner',
+    repo: process.env.GITHUB_REPO ?? process.env.GITHUB_REPOSITORY?.split('/')[1] ?? 'agentic-quality-engineering',
     base: process.env.GITHUB_BASE ?? 'main',
   },
 };
@@ -76,3 +103,4 @@ runPipeline(ctx, from, to).then(
     process.exit(1);
   },
 );
+}

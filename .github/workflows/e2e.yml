@@ -1,0 +1,56 @@
+name: e2e
+
+# The regression run that pipeline stage 9 (CI triage) dispatches and investigates.
+# It runs every suite, generated ones included, against the demo app, and uploads Playwright's JSON
+# report as the `pw-results` artifact, which is where the failure investigator reads per-test results.
+on:
+  workflow_dispatch:
+    inputs:
+      bug:
+        description: Planted bugs to switch on in the demo app (see app/bugs.md); empty for the clean app
+        type: string
+        default: ''
+      grep:
+        description: Only run tests whose title matches (optional)
+        type: string
+        default: ''
+  schedule:
+    - cron: '17 5 * * 1' # weekly, Monday 05:17 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BUG: ${{ inputs.bug }}
+      QA_INCLUDE_GENERATED: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install --with-deps chromium
+      - name: Run Playwright (retries=1, so flaky tests are visible as flaky)
+        run: npx playwright test --retries=1 ${{ inputs.grep && format('--grep "{0}"', inputs.grep) || '' }}
+      - name: Upload Playwright JSON results (read by the failure investigator)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pw-results
+          path: .pw-output/results.json
+          retention-days: 30
+      - name: Upload HTML report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 14

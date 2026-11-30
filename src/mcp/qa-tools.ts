@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// "qa-tools" MCP server: Jira, Xray and Jenkins behind one tool surface.
+// "qa-tools" MCP server: Jira, Xray and GitHub Actions behind one tool surface.
 // QA_MODE=mock (default) uses fixtures + a local JSON store; QA_MODE=live calls the real APIs.
 // It runs over stdio, so the pipeline, Claude Code (.mcp.json) or any MCP client can use it.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -57,29 +57,29 @@ server.registerTool('xray_import_results', {
   annotations: { readOnlyHint: false },
 }, wrap(async ({ junitPath, storyKey, testPlanKey }) => a.xray.importJunit(await readFile(junitPath, 'utf8'), { storyKey, testPlanKey })));
 
-server.registerTool('jenkins_get_build', {
-  description: 'Build metadata: result, url, timestamp, parameters. Use build "lastBuild" for the latest.',
-  inputSchema: { job: z.string(), build: z.union([z.number().int(), z.literal('lastBuild')]) },
+server.registerTool('ci_get_run', {
+  description: 'GitHub Actions workflow run: status, conclusion, branch, commit, url. Use run "latest" for the newest run of the workflow.',
+  inputSchema: { workflow: z.string().describe('Workflow file, e.g. e2e.yml'), run: z.union([z.number().int(), z.literal('latest')]) },
   annotations: { readOnlyHint: true },
-}, wrap(({ job, build }) => a.jenkins.getBuild(job, build)));
+}, wrap(({ workflow, run }) => a.ci.getRun(workflow, run)));
 
-server.registerTool('jenkins_console_log', {
-  description: 'Console log of a build. Use grep (regex) and/or tailLines; full logs can be huge.',
-  inputSchema: { job: z.string(), build: z.number().int(), grep: z.string().optional(), tailLines: z.number().int().max(2000).optional() },
+server.registerTool('ci_run_log', {
+  description: 'Logs of every job in a GitHub Actions run. Use grep (regex) and/or tailLines; full logs can be huge.',
+  inputSchema: { runId: z.number().int(), grep: z.string().optional(), tailLines: z.number().int().max(2000).optional() },
   annotations: { readOnlyHint: true },
-}, wrap(({ job, build, grep, tailLines }) => a.jenkins.consoleLog(job, build, { grep, tailLines })));
+}, wrap(({ runId, grep, tailLines }) => a.ci.runLog(runId, { grep, tailLines })));
 
-server.registerTool('jenkins_test_report', {
-  description: 'JUnit test report of a build: counts plus each case with status and error details. FIXED = failed then passed on retry.',
-  inputSchema: { job: z.string(), build: z.number().int() },
+server.registerTool('ci_test_report', {
+  description: 'Per-test results of a GitHub Actions run (from its Playwright report artifact): counts plus each case with status and error. FLAKY = failed then passed on retry.',
+  inputSchema: { runId: z.number().int() },
   annotations: { readOnlyHint: true },
-}, wrap(({ job, build }) => a.jenkins.testReport(job, build)));
+}, wrap(({ runId }) => a.ci.testReport(runId)));
 
-server.registerTool('jenkins_trigger', {
-  description: 'Trigger a parameterised build (e.g. BUG, BRANCH, GREP).',
-  inputSchema: { job: z.string(), params: z.record(z.string(), z.string()) },
+server.registerTool('ci_dispatch_workflow', {
+  description: 'Start a workflow_dispatch run (e.g. e2e.yml with inputs {bug, grep}) on a branch.',
+  inputSchema: { workflow: z.string(), ref: z.string(), inputs: z.record(z.string(), z.string()) },
   annotations: { readOnlyHint: false },
-}, wrap(({ job, params }) => a.jenkins.trigger(job, params)));
+}, wrap(({ workflow, ref, inputs }) => a.ci.dispatch(workflow, ref, inputs)));
 
 await server.connect(new StdioServerTransport());
 console.error(`qa-tools MCP server running (mode=${a.mode})`);

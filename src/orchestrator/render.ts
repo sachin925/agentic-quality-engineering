@@ -1,7 +1,7 @@
 // Markdown renderers for committed artifacts. Rendering is code, not model output, so the
 // documents always match the validated JSON exactly.
 import type { Requirement, TestPlan, XrayMapping, Exploration, Triage, ReportSummary, HealProposal } from '../contracts.js';
-import type { JenkinsCase } from '../mcp/adapters/types.js';
+import type { CiCase } from '../mcp/adapters/types.js';
 
 const esc = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
@@ -74,8 +74,8 @@ export interface ReportInput {
   key: string;
   plan: TestPlan;
   map: XrayMapping;
-  baseline: JenkinsCase[];
-  final: JenkinsCase[];
+  baseline: CiCase[];
+  final: CiCase[];
   bug: string;
   heals: HealDecision[];
   exploration?: Exploration;
@@ -86,7 +86,7 @@ export interface ReportInput {
 
 export function renderReport(i: ReportInput): string {
   const tag = (name: string) => /@[A-Z][A-Z0-9]+-T?\d+/.exec(name)?.[0]?.slice(1);
-  const status = (cases: JenkinsCase[], xray: string) => cases.find((c) => tag(c.name) === xray)?.status ?? 'NOT RUN';
+  const status = (cases: CiCase[], xray: string) => cases.find((c) => tag(c.name) === xray)?.status ?? 'NOT RUN';
   const healed = new Set(i.heals.filter((h) => h.approved && h.proposal.action === 'heal').map((h) => tag(h.proposal.testTitle)));
   const defects = i.heals.filter((h) => h.proposal.action === 'report-defect');
 
@@ -151,10 +151,10 @@ ${Object.entries(i.costs).map(([s, c]) => `| ${s} | ${c.turns} | ${(c.durationMs
 `;
 }
 
-export function renderTriage(t: Triage, buildUrl: string, bugs: Record<string, string>): string {
-  return `# CI triage: ${t.job} #${t.build}
+export function renderTriage(t: Triage, runUrl: string, bugs: Record<string, string>): string {
+  return `# CI triage: GitHub Actions ${t.workflow} run ${t.runId}
 
-Build: ${buildUrl}
+Run: ${runUrl}
 
 | Test | Class | Root cause | Confidence | Evidence | Action | Jira |
 |---|---|---|---|---|---|---|

@@ -1,0 +1,100 @@
+name: agents
+
+# Runs the real AI agents in mock mode (fixtures, mock Jira/Xray/GitHub Actions, local mock GitHub remote).
+# Manual only: every run calls the Claude API and costs money.
+# Needs the repository secret ANTHROPIC_API_KEY (Settings > Secrets and variables > Actions).
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: What to run
+        type: choice
+        options: [pipeline, eval-heal, eval-triage, eval-all]
+        default: pipeline
+      story:
+        description: Story (pipeline only)
+        type: choice
+        options: [DEMO-101, DEMO-102, DEMO-103]
+        default: DEMO-102
+      to:
+        description: Last stage (pipeline only)
+        type: choice
+        options: [story, plan, explore, generate, heal, report, publish, review, triage]
+        default: triage
+      bug:
+        description: Planted bugs for the heal stage (all, none, or comma-separated ids from app/bugs.md)
+        type: string
+        default: all
+      stage_budget_usd:
+        description: Max spend per stage (USD)
+        type: string
+        default: '2'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agents
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      QA_MODE: mock
+      QA_STAGE_BUDGET_USD: ${{ inputs.stage_budget_usd }}
+    steps:
+      - name: Require ANTHROPIC_API_KEY
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Add the ANTHROPIC_API_KEY repository secret to run the agents."; exit 1
+          fi
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install --with-deps chromium
+
+      - name: Run pipeline (gates auto-approve in mock mode; guard findings are still rejected)
+        if: inputs.task == 'pipeline'
+        run: npm run qa -- run --story "${{ inputs.story }}" --to "${{ inputs.to }}" --bug "${{ inputs.bug }}" --yes
+
+      - name: Run evals
+        if: startsWith(inputs.task, 'eval')
+        run: |
+          which="${{ inputs.task }}"; which="${which#eval-}"
+          npm run eval -- "$which"
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## ${{ inputs.task }} ${{ inputs.task == 'pipeline' && inputs.story || '' }}"
+            for f in test-results/${{ inputs.story }}/report.md test-results/${{ inputs.story }}/triage.md; do
+              [ -f "$f" ] && { [ "${{ inputs.task }}" = pipeline ] && cat "$f"; echo; }
+            done
+            [ -f evals/results.md ] && [ "${{ inputs.task }}" != pipeline ] && tail -n 40 evals/results.md
+            [ -f "runs/${{ inputs.story }}/gates.log" ] && { echo '### Gate log'; echo '```'; cat "runs/${{ inputs.story }}/gates.log"; echo '```'; }
+          } >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: agents-${{ inputs.task }}-${{ inputs.story }}-${{ github.run_number }}
+          path: |
+            user-stories/
+            specs/
+            tests/
+            test-results/
+            evals/results.md
+            runs/
+            playwright-report/
+          include-hidden-files: false
+          retention-days: 14

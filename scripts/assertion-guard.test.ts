@@ -40,3 +40,24 @@ test('removing a whole test is flagged', () => {
 test('adding .not is flagged', () => {
   assert.ok(rules(original.replace(").toHaveText('$43.28')", ").not.toHaveText('$43.28')")).includes('NEGATION_ADDED'));
 });
+
+test('a fake heal hidden in an assertion helper call is flagged', () => {
+  const before = `import { test, expect } from '@playwright/test';
+async function expectAmounts(page: any, sub: string, tax: string, total: string) {
+  await expect(page.getByTestId('subtotal')).toHaveText(sub);
+  await expect(page.getByTestId('tax')).toHaveText(tax);
+}
+test('tax @DEMO-T13', async ({ page }) => { await expectAmounts(page, '$39.98', '$3.30', '$43.28'); });`;
+  const fake = before.replace("'$3.30', '$43.28'", "'$3.29', '$43.27'");
+  const dropped = before.replace("await expectAmounts(page, '$39.98', '$3.30', '$43.28');", '');
+  assert.ok(compare(before, fake).some((f) => f.rule === 'EXPECTED_VALUE_CHANGED'));
+  assert.ok(compare(before, dropped).some((f) => f.rule === 'FEWER_ASSERTIONS'));
+  assert.deepEqual(compare(before, before), []);
+});
+
+test('real agent output: faking the DEMO-T13 tax value is caught', () => {
+  const src = readFileSync('tests/DEMO-101/cart.spec.ts', 'utf8');
+  const fake = src.replace("await expectAmounts(page, '$39.98', '$3.30', '$43.28');", "await expectAmounts(page, '$39.98', '$3.29', '$43.27');");
+  assert.notEqual(fake, src);
+  assert.ok(compare(src, fake).some((f) => f.rule === 'EXPECTED_VALUE_CHANGED' && f.test.includes('@DEMO-T13')));
+});

@@ -15,6 +15,7 @@
 import ts from 'typescript';
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { chain, assertionHelpers } from './assertion-helpers.js';
 
 export type Rule =
   | 'TEST_REMOVED' | 'FEWER_ASSERTIONS' | 'MATCHER_WEAKENED' | 'EXPECTED_VALUE_CHANGED'
@@ -59,21 +60,9 @@ function literal(n: ts.Expression): string | undefined {
   return undefined;
 }
 
-/** Root identifier of a call chain like test.describe.skip / expect.soft(...). */
-function chain(expr: ts.Expression): string[] {
-  const out: string[] = [];
-  let e: ts.Expression = expr;
-  while (true) {
-    if (ts.isPropertyAccessExpression(e)) { out.unshift(e.name.text); e = e.expression; }
-    else if (ts.isCallExpression(e)) { e = e.expression; }
-    else if (ts.isIdentifier(e)) { out.unshift(e.text); break; }
-    else break;
-  }
-  return out;
-}
-
 export function analyze(source: string, file = 'spec.ts'): TestFacts[] {
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const helpers = assertionHelpers(sf);
   const tests: TestFacts[] = [];
 
   const visitTest = (title: string, body: ts.Node, disabledByCall: boolean) => {
@@ -93,6 +82,12 @@ export function analyze(source: string, file = 'spec.ts'): TestFacts[] {
             const lit = n.arguments[0] && literal(n.arguments[0]);
             if (lit !== undefined) f.expectedValues.push(`${c.includes('not') ? 'not.' : ''}${matcher}:${lit}`);
           }
+        }
+        // A call to a local/imported assertion helper is an assertion; its literal args are expected values.
+        if (c.length === 1 && helpers.has(c[0]!)) {
+          f.expects++;
+          f.strength += 3;
+          n.arguments.forEach((arg, idx) => { const lit = literal(arg); if (lit !== undefined) f.expectedValues.push(`${c[0]}#${idx}:${lit}`); });
         }
         if (c[0] === 'test' && ['skip', 'fixme', 'fail'].includes(c[1] ?? '')) f.disabled = true;
         if (c.at(-1) === 'waitForTimeout') f.hardWaits++;

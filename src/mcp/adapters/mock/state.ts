@@ -1,4 +1,4 @@
-// Tiny JSON-file store so mock Xray/Jira/Jenkins keep state across pipeline stages and processes.
+// Tiny JSON-file store so mock Xray/Jira/GitHub Actions keep state across pipeline stages and processes.
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 

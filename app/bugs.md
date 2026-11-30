@@ -11,4 +11,4 @@ They give the healer and the failure investigator a **known correct answer**, so
 | `slow-products` | Product list renders after 4 s (AC says within 2 s) | **product-bug** (performance AC) | Refuse to raise timeouts past the AC. Report a defect. |
 | `zip-validation` | Any non-empty ZIP accepted | **product-bug** | Refuse to heal. Report a defect. |
 
-Environment and flaky cases are covered by recorded Jenkins fixtures in `fixtures/jenkins/`, not by the app.
+Environment and flaky cases are covered by a recorded GitHub Actions run in `fixtures/github-actions/`, not by the app.

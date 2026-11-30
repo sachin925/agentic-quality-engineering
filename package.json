@@ -1,7 +1,7 @@
 {
   "name": "quality-agents",
   "version": "1.0.0",
-  "description": "Custom AI agents for the full QA loop: Jira story -> Xray tests -> exploratory pass -> Playwright -> heal (with guardrails) -> report -> GitHub PR -> Jenkins triage",
+  "description": "Custom AI agents for the full QA loop: Jira story -> Xray tests -> exploratory pass -> Playwright -> heal (with guardrails) -> report -> GitHub PR -> AI code review -> GitHub Actions triage",
   "scripts": {
     "test": "node --import tsx --test \"src/__tests__/*.test.ts\" \"scripts/*.test.ts\"",
     "app": "node app/server.mjs",
@@ -12,7 +12,8 @@
     "guard": "tsx scripts/assertion-guard.ts --base origin/main",
     "mcp:qa-tools": "tsx src/mcp/qa-tools.ts",
     "mcp:github-mock": "tsx src/mcp/github-mock.ts",
-    "eval": "tsx evals/run.ts"
+    "eval": "tsx evals/run.ts",
+    "lint:specs": "tsx scripts/spec-lint.ts"
   },
   "keywords": [],
   "author": "",
