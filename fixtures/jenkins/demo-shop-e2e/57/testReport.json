@@ -1,0 +1,10 @@
+{
+  "passCount": 5, "failCount": 3, "skipCount": 0,
+  "cases": [
+    { "name": "tax is 8.25% rounded half-up @DEMO-T11", "className": "DEMO-101.cart-total", "status": "FAILED", "durationSec": 2.1, "errorDetails": "expect(locator).toHaveText(expected) failed\nExpected: \"$3.30\"\nReceived: \"$3.29\"" },
+    { "name": "checkout button opens checkout @DEMO-T14", "className": "DEMO-101.cart-checkout", "status": "FAILED", "durationSec": 15.4, "errorDetails": "locator.click: Timeout 15000ms exceeded. waiting for getByRole('button', { name: 'Checkout', exact: true })" },
+    { "name": "removing updates totals @DEMO-T13", "className": "DEMO-101.cart-remove", "status": "FAILED", "durationSec": 0.3, "errorDetails": "page.goto: net::ERR_CONNECTION_REFUSED at http://shop-staging.internal:3000/" },
+    { "name": "badge increments per add @DEMO-T10", "className": "DEMO-101.cart-badge", "status": "FIXED", "durationSec": 1.9, "errorDetails": "passed on retry #1 after: Expected \"2\" Received \"1\"" },
+    { "name": "lists each product with qty @DEMO-T12", "className": "DEMO-101.cart-items", "status": "PASSED", "durationSec": 1.2 }
+  ]
+}

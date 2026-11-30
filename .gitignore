@@ -1,0 +1,21 @@
+node_modules/
+.env
+.env.*
+!.env.example
+# Playwright scratch output (traces can contain cookies/session data, so never commit them)
+.pw-output/
+playwright-report/
+# Pipeline state: mock systems, run transcripts, eval scratch suites
+.qa-mock/
+runs/
+tests/EVAL-HEAL/
+.scratch/
+# Exploration screenshots stay as CI artifacts, not in git
+test-results/**/*.png
+# Old Playwright default output and run markers (traces can contain session data)
+test-results/.last-run.json
+test-results/*-chromium/
+**/trace.zip
+# Raw browser snapshots from Playwright MCP and eval scratch reports
+test-results/**/page-*.yml
+test-results/EVAL-*/

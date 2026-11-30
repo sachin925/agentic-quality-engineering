@@ -1,0 +1,8 @@
+{
+  "key": "DEMO-102",
+  "issueType": "Story",
+  "status": "Ready for QA",
+  "labels": ["checkout"],
+  "summary": "Checkout form validates customer details",
+  "description": "As a shopper\nI want the checkout form to tell me what is wrong with my details\nSo that my order is not placed with bad data.\n\nAcceptance criteria:\n1. First name and last name are required; missing either shows \"First and last name are required\".\n2. ZIP code must be exactly 5 digits; otherwise show \"ZIP code must be 5 digits\".\n3. A valid form places the order and shows \"Thank you for your order!\" with an order number starting with ORD-.\n4. The cart is empty after a successful order."
+}

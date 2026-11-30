@@ -1,0 +1,9 @@
+{
+  "_comment": "Ground truth for evals/triage. Keyed by Xray tag in the test name.",
+  "demo-shop-e2e#57": {
+    "DEMO-T11": "product-bug",
+    "DEMO-T14": "test-bug",
+    "DEMO-T13": "environment",
+    "DEMO-T10": "flaky"
+  }
+}

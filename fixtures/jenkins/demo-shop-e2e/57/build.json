@@ -1,0 +1,1 @@
+{ "job": "demo-shop-e2e", "number": 57, "result": "UNSTABLE", "url": "http://jenkins.local/job/demo-shop-e2e/57/", "timestamp": 1764460800000, "durationMs": 214000, "params": { "BUG": "total-rounding,checkout-renamed", "BRANCH": "qa/DEMO-101" } }

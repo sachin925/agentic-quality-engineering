@@ -1,0 +1,8 @@
+{
+  "key": "DEMO-101",
+  "issueType": "Story",
+  "status": "Ready for QA",
+  "labels": ["cart", "checkout"],
+  "summary": "Shopper sees a correct cart total including sales tax",
+  "description": "As a signed-in shopper\nI want my cart to show the subtotal, sales tax and total\nSo that I know exactly what I will pay before checkout.\n\nAcceptance criteria:\n1. Adding a product from the product list increases the cart badge count by 1.\n2. The cart lists each product with its quantity and line price.\n3. Sales tax is 8.25% of the subtotal, rounded half-up to the nearest cent.\n4. Total = subtotal + tax, shown with a $ sign and 2 decimals.\n5. Removing a product updates the badge, subtotal, tax and total immediately.\n6. The Checkout button is disabled when the cart is empty.\n\nNotes: prices are in USD. Multi-currency is out of scope."
+}
