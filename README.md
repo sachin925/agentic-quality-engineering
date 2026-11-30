@@ -1,6 +1,6 @@
-# quality-agents
+# agentic-quality-engineering
 
-[![ci](https://github.com/sachin925/quality-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/sachin925/quality-agents/actions/workflows/ci.yml)
+[![ci](https://github.com/sachin925/agentic-quality-engineering/actions/workflows/ci.yml/badge.svg)](https://github.com/sachin925/agentic-quality-engineering/actions/workflows/ci.yml)
 
 **Custom AI agents for the whole QA loop: Jira story → Xray test cases → exploratory pass → Playwright tests → honest healing → report → GitHub PR → AI code review → GitHub Actions failure triage.**
 

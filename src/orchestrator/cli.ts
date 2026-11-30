@@ -84,7 +84,7 @@ const ctx: Ctx = {
   runId: values.run ? Number(values.run) : undefined,
   github: {
     owner: process.env.GITHUB_OWNER ?? process.env.GITHUB_REPOSITORY?.split('/')[0] ?? 'demo-owner',
-    repo: process.env.GITHUB_REPO ?? process.env.GITHUB_REPOSITORY?.split('/')[1] ?? 'quality-agents',
+    repo: process.env.GITHUB_REPO ?? process.env.GITHUB_REPOSITORY?.split('/')[1] ?? 'agentic-quality-engineering',
     base: process.env.GITHUB_BASE ?? 'main',
   },
 };
