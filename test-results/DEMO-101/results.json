@@ -1,0 +1,93 @@
+{
+  "baseline": [
+    {
+      "name": "adding different products from the product list raises the badge by 1 each time @DEMO-T10",
+      "className": "DEMO-101/cart",
+      "status": "PASSED",
+      "durationSec": 0.698
+    },
+    {
+      "name": "cart lists each product with its quantity and line price @DEMO-T12",
+      "className": "DEMO-101/cart",
+      "status": "PASSED",
+      "durationSec": 0.712
+    },
+    {
+      "name": "tax is rounded half-up and the total equals subtotal plus tax @DEMO-T13",
+      "className": "DEMO-101/cart",
+      "status": "PASSED",
+      "durationSec": 1.585
+    },
+    {
+      "name": "tax is calculated on the whole subtotal, not per line @DEMO-T14",
+      "className": "DEMO-101/cart",
+      "status": "PASSED",
+      "durationSec": 0.7
+    },
+    {
+      "name": "total always shows a $ sign and exactly 2 decimals @DEMO-T15",
+      "className": "DEMO-101/cart",
+      "status": "PASSED",
+      "durationSec": 2.197
+    },
+    {
+      "name": "removing products updates the badge and all amounts without a reload @DEMO-T16",
+      "className": "DEMO-101/cart",
+      "status": "PASSED",
+      "durationSec": 0.737
+    },
+    {
+      "name": "checkout is disabled and cannot be activated when the cart is empty @DEMO-T17",
+      "className": "DEMO-101/cart",
+      "status": "PASSED",
+      "durationSec": 0.541
+    }
+  ],
+  "final": [
+    {
+      "name": "adding different products from the product list raises the badge by 1 each time @DEMO-T10",
+      "className": "DEMO-101/cart",
+      "status": "PASSED",
+      "durationSec": 4.871
+    },
+    {
+      "name": "cart lists each product with its quantity and line price @DEMO-T12",
+      "className": "DEMO-101/cart",
+      "status": "PASSED",
+      "durationSec": 4.959
+    },
+    {
+      "name": "tax is rounded half-up and the total equals subtotal plus tax @DEMO-T13",
+      "className": "DEMO-101/cart",
+      "status": "FAILED",
+      "durationSec": 7.907,
+      "errorDetails": "Error: expect(locator).toHaveText(expected) failed\n\nLocator:  getByTestId('tax')\nExpected: \"$3.30\"\nReceived: \"$3.29\"\nTimeout:  3000ms\n\nCall log:\n  - Expect \"toHaveText\" getByTestId('tax') with timeout 3000ms\n  - waiting for getByTestId('tax')\n    10 × locator resolved to <span data-testid=\"tax\">$3.29</span>\n       - unexpected value \"$3.29\"\n"
+    },
+    {
+      "name": "tax is calculated on the whole subtotal, not per line @DEMO-T14",
+      "className": "DEMO-101/cart",
+      "status": "FAILED",
+      "durationSec": 7.832,
+      "errorDetails": "Error: expect(locator).toHaveText(expected) failed\n\nLocator:  getByTestId('tax')\nExpected: \"$6.60\"\nReceived: \"$6.59\"\nTimeout:  3000ms\n\nCall log:\n  - Expect \"toHaveText\" getByTestId('tax') with timeout 3000ms\n  - waiting for getByTestId('tax')\n    10 × locator resolved to <span data-testid=\"tax\">$6.59</span>\n       - unexpected value \"$6.59\"\n"
+    },
+    {
+      "name": "total always shows a $ sign and exactly 2 decimals @DEMO-T15",
+      "className": "DEMO-101/cart",
+      "status": "PASSED",
+      "durationSec": 14.82
+    },
+    {
+      "name": "removing products updates the badge and all amounts without a reload @DEMO-T16",
+      "className": "DEMO-101/cart",
+      "status": "FAILED",
+      "durationSec": 7.924,
+      "errorDetails": "Error: expect(locator).toHaveText(expected) failed\n\nLocator:  getByTestId('tax')\nExpected: \"$3.30\"\nReceived: \"$3.29\"\nTimeout:  3000ms\n\nCall log:\n  - Expect \"toHaveText\" getByTestId('tax') with timeout 3000ms\n  - waiting for getByTestId('tax')\n    10 × locator resolved to <span data-testid=\"tax\">$3.29</span>\n       - unexpected value \"$3.29\"\n"
+    },
+    {
+      "name": "checkout is disabled and cannot be activated when the cart is empty @DEMO-T17",
+      "className": "DEMO-101/cart",
+      "status": "PASSED",
+      "durationSec": 4.905
+    }
+  ]
+}

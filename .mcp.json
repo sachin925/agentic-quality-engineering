@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "qa-tools": {
+      "command": "npx",
+      "args": ["tsx", "src/mcp/qa-tools.ts"],
+      "env": { "QA_MODE": "mock" }
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["@playwright/mcp", "--headless", "--isolated", "--allowed-origins", "http://localhost:3000"]
+    }
+  }
+}

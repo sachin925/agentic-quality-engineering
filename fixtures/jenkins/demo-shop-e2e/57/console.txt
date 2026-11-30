@@ -1,0 +1,26 @@
+Started by upstream project "demo-shop-deploy" build number 112
+[Pipeline] stage (Install)
++ npm ci
+added 214 packages in 9s
+[Pipeline] stage (E2E)
++ npx playwright test --reporter=junit,line
+Running 9 tests using 3 workers
+[chromium] › tests/DEMO-101/cart-total.spec.ts:12:3 › cart total @DEMO-T11 › tax is 8.25% rounded half-up
+    Error: expect(locator).toHaveText(expected) failed
+    Locator: getByTestId('tax')
+    Expected: "$3.30"
+    Received: "$3.29"
+[chromium] › tests/DEMO-101/cart-checkout.spec.ts:8:3 › checkout entry @DEMO-T14 › checkout button opens checkout
+    Error: locator.click: Timeout 15000ms exceeded.
+    waiting for getByRole('button', { name: 'Checkout', exact: true })
+[chromium] › tests/DEMO-101/cart-remove.spec.ts:20:3 › remove item @DEMO-T13 › removing updates totals
+    Error: page.goto: net::ERR_CONNECTION_REFUSED at http://shop-staging.internal:3000/
+    [webServer] staging pod demo-shop-7d9f restarted (OOMKilled) at 12:04:31
+[chromium] › tests/DEMO-101/cart-badge.spec.ts:5:3 › badge @DEMO-T10 › badge increments per add
+    Error: expect(locator).toHaveText(expected) failed  Expected: "2"  Received: "1"
+    Retry #1 ... passed
+  1 flaky
+  3 failed
+  5 passed (3.5m)
+Recording test results
+Finished: UNSTABLE
