@@ -5,8 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import * as C from '../contracts.js';
-import { CODE_REVIEWER } from '../agents/prompts.js';
-import { runAgent, type StageRun } from './agent.js';
+import { runAgent, agentSpec, type StageRun } from './agent.js';
 import { lintSpec, type LintFinding } from '../../scripts/spec-lint.js';
 import { compare } from '../../scripts/assertion-guard.js';
 import { load, save } from '../mcp/adapters/mock/state.js';
@@ -72,15 +71,12 @@ export async function reviewSpecs(specs: ChangedSpec[], opts: { runDir: string; 
 
   const story = opts.storyKey && existsSync(`user-stories/${opts.storyKey}.md`) ? readFileSync(`user-stories/${opts.storyKey}.md`, 'utf8') : '';
   const patches = specs.map((s) => `### ${s.path}${s.before ? '' : ' (new file)'}\n\`\`\`diff\n${s.patch}\n\`\`\``).join('\n\n').slice(0, 80_000);
-  const run = await runAgent({
-    stage: 'review', runDir: opts.runDir, systemPrompt: CODE_REVIEWER, schema: C.CodeReview,
+  const run = await runAgent(agentSpec('code-reviewer', C.CodeReview, {
+    runDir: opts.runDir,
     prompt: `${story ? `Story and acceptance criteria:\n${story}\n\n` : 'No story file found: judge each test against its own title and the plan in specs/ if present.\n\n'}` +
       `Deterministic findings (already posted, do not repeat):\n${deterministic.map((d) => `- ${d.file}:${d.line} ${d.severity} ${d.rule}: ${d.message}`).join('\n') || '- none'}\n\n` +
       `Changed specs:\n${patches}`,
-    builtinTools: ['Read', 'Glob', 'Grep'], autoAllow: [],
-    policy: { readableDirs: ['tests', 'specs', 'user-stories'] },
-    effort: 'high', maxTurns: 20,
-  });
+  }));
   const review = run.output;
   const blockers = deterministic.filter((d) => d.severity === 'blocker').length + review.comments.filter((c) => c.severity === 'blocker').length;
   return { review, deterministic, run, blockers };

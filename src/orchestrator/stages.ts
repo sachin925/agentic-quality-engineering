@@ -5,8 +5,7 @@ import { join, relative } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk';
 import * as C from '../contracts.js';
-import * as P from '../agents/prompts.js';
-import { runAgent, type StageRun } from './agent.js';
+import { runAgent, agentSpec, type StageRun } from './agent.js';
 import { gate } from './gates.js';
 import { startApp, runSuite, BASE_URL } from './app.js';
 import { storyPaths } from './paths.js';
@@ -80,12 +79,9 @@ function githubMcp(ctx: Ctx): Record<string, McpServerConfig> {
 
 // ---------- 1. story ----------
 async function story(ctx: Ctx, s: State) {
-  const r = await runAgent({
-    stage: 'story', runDir: ctx.runDir, systemPrompt: P.STORY_ANALYST, schema: C.Requirement,
-    prompt: `Analyse Jira story ${ctx.key} for testing.`,
-    builtinTools: [], autoAllow: ['mcp__qa-tools__jira_get_issue', 'mcp__qa-tools__jira_search'],
-    mcpServers: qaTools(ctx), effort: 'medium', maxTurns: 8,
-  });
+  const r = await runAgent(agentSpec('story-analyst', C.Requirement, {
+    runDir: ctx.runDir, prompt: `Analyse Jira story ${ctx.key} for testing.`, mcpServers: qaTools(ctx),
+  }));
   s.requirement = r.output; track(s, 'story', r);
   write(storyPaths(ctx.key).story, renderStory(r.output, ctx.mode === 'mock' ? `(mock fixture fixtures/jira/${ctx.key}.json)` : ctx.key));
 }
@@ -93,11 +89,9 @@ async function story(ctx: Ctx, s: State) {
 // ---------- 2. plan + Xray ----------
 async function plan(ctx: Ctx, s: State) {
   const req = need(s.requirement, 'requirement');
-  const r = await runAgent({
-    stage: 'plan', runDir: ctx.runDir, systemPrompt: P.TEST_PLANNER, schema: C.TestPlan,
-    prompt: `Requirement (validated JSON):\n${JSON.stringify(req, null, 2)}`,
-    builtinTools: [], autoAllow: [], maxTurns: 4,
-  });
+  const r = await runAgent(agentSpec('test-planner', C.TestPlan, {
+    runDir: ctx.runDir, prompt: `Requirement (validated JSON):\n${JSON.stringify(req, null, 2)}`,
+  }));
   s.plan = r.output; track(s, 'plan', r);
   const uncovered = req.acceptanceCriteria.map((a) => a.id).filter((id) => !r.output.testCases.some((t) => t.coversAC.includes(id)));
   if (uncovered.length) console.warn(`⚠ plan leaves ${uncovered.join(', ')} uncovered`);
@@ -122,13 +116,12 @@ async function explore(ctx: Ctx, s: State) {
   mkdirSync(dir, { recursive: true });
   const app = await startApp('');
   try {
-    const r = await runAgent({
-      stage: 'explore', runDir: ctx.runDir, systemPrompt: P.EXPLORER, schema: C.Exploration,
+    const r = await runAgent(agentSpec('explorer', C.Exploration, {
+      runDir: ctx.runDir, mcpServers: playwrightMcp(dir),
       prompt: `App URL: ${BASE_URL} (users: standard_user / locked_user, password: secret).
 Charter: explore ${ctx.key} against its test plan, focusing on the P1 cases and the risky edges.
 Name screenshots <short-area>.png.\n\nTest plan:\n${JSON.stringify(p.testCases, null, 2)}`,
-      builtinTools: [], autoAllow: ['mcp__playwright'], mcpServers: playwrightMcp(dir), maxTurns: 60,
-    });
+    }));
     s.exploration = r.output; track(s, 'explore', r);
     write(join(dir, 'observations.md'), renderExploration(r.output));
   } finally { app.kill(); }
@@ -143,14 +136,12 @@ async function generate(ctx: Ctx, s: State) {
   try {
     let feedback = '';
     for (let attempt = 1; attempt <= 2; attempt++) {
-      const r = await runAgent({
-        stage: attempt === 1 ? 'generate' : 'generate-fix', runDir: ctx.runDir, systemPrompt: P.AUTOMATION_ENGINEER, schema: C.Generation,
+      const r = await runAgent(agentSpec('automation-engineer', C.Generation, {
+        stage: attempt === 1 ? 'generate' : 'generate-fix', runDir: ctx.runDir, vars: { testsDir },
         prompt: `Write specs into ${testsDir}/ (create it). App is running at ${BASE_URL}.
 Test cases to automate (with Xray keys):\n${JSON.stringify(cases, null, 2)}
 ${s.exploration ? `\nLocator notes from exploration:\n${s.exploration.locatorNotes.map((l) => `- ${l}`).join('\n')}` : ''}${feedback}`,
-        builtinTools: ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash'], autoAllow: ['Read', 'Glob', 'Grep'],
-        policy: { writableDirs: [testsDir], bashPrefixes: [`npx playwright test ${testsDir}`] },
-      });
+      }));
       s.generation = r.output; track(s, attempt === 1 ? 'generate' : 'generate-fix', r);
       const res = runSuite([testsDir], '');
       s.baseline = res.cases;
@@ -181,15 +172,12 @@ async function heal(ctx: Ctx, s: State) {
 
   const app = await startApp(ctx.bug);
   try {
-    const r = await runAgent({
-      stage: 'heal', runDir: ctx.runDir, systemPrompt: P.HEALER, schema: C.HealProposal,
+    // Limits come from .claude/agents/healer.md: it may read only tests/ (never app/, fixtures/, evals/).
+    const r = await runAgent(agentSpec('healer', C.HealProposal, {
+      runDir: ctx.runDir, vars: { testsDir }, mcpServers: playwrightMcp(join('.pw-output', 'heal')),
       prompt: `The app at ${BASE_URL} has changed. These tests in ${testsDir}/ now fail:\n${failures.map((f) => `- ${f.name} (${f.className})\n  ${f.errorDetails?.slice(0, 800)}`).join('\n')}
 \nAcceptance criteria:\n${need(s.requirement, 'requirement').acceptanceCriteria.map((a) => `${a.id}: ${a.text}`).join('\n')}`,
-      // Read is NOT auto-allowed here: the healer may only read tests/, never app/, fixtures/ or evals/.
-      builtinTools: ['Read', 'Glob', 'Grep', 'Bash'], autoAllow: ['mcp__playwright'],
-      mcpServers: playwrightMcp(join('.pw-output', 'heal')),
-      policy: { readableDirs: ['tests'], bashPrefixes: [`npx playwright test ${testsDir}`] },
-    });
+    }));
     track(s, 'heal', r);
     for (const prop of r.output.proposals) {
       if (prop.action !== 'heal' || !prop.newFileContent) { s.heals.push({ proposal: prop, guardFindings: [], approved: false }); continue; }
@@ -218,11 +206,9 @@ async function report(ctx: Ctx, s: State) {
     explorationLeads: s.exploration?.observations.filter((o) => o.kind !== 'info'),
     manualCases: p.testCases.filter((t) => !t.automate).map((t) => t.title),
   };
-  const r = await runAgent({
-    stage: 'report', runDir: ctx.runDir, systemPrompt: P.REPORTER, schema: C.ReportSummary,
-    prompt: `Facts for ${ctx.key} (app variant BUG=${ctx.bug || 'none'}):\n${JSON.stringify(facts, null, 2)}`,
-    builtinTools: [], autoAllow: [], effort: 'medium', maxTurns: 3,
-  });
+  const r = await runAgent(agentSpec('reporter', C.ReportSummary, {
+    runDir: ctx.runDir, prompt: `Facts for ${ctx.key} (app variant BUG=${ctx.bug || 'none'}):\n${JSON.stringify(facts, null, 2)}`,
+  }));
   s.report = r.output; track(s, 'report', r);
 
   const d = await gate(`Import results into Xray (${ctx.mode}) as a Test Execution for ${ctx.key}`, `JUnit: .pw-output/junit.xml (${final.length} tests)`);
@@ -273,13 +259,12 @@ async function publish(ctx: Ctx, s: State) {
   const message = `qa(${ctx.key}): test plan, specs and report`;
   const allowed = new Set(files);
 
-  const r = await runAgent({
-    stage: 'publish', runDir: ctx.runDir, systemPrompt: P.GIT_PUBLISHER, schema: C.PublishResult,
+  const r = await runAgent(agentSpec('git-publisher', C.PublishResult, {
+    runDir: ctx.runDir, mcpServers: githubMcp(ctx),
     prompt: `Repository: ${owner}/${repo}. Base branch: ${base}. New branch: ${branch}.
 Files to commit (exactly these, read each one first):\n${files.map((f) => `- ${f}`).join('\n')}
 Commit message: ${message}\nPR title: ${title}\nPR body:\n${body}`,
-    builtinTools: ['Read'], autoAllow: ['Read'], mcpServers: githubMcp(ctx), effort: 'medium', maxTurns: 30,
-    policy: { checks: {
+    checks: {
       mcp__github__create_branch: (i) => (i.branch === branch && (i.from_branch ?? base) === base && i.owner === owner && i.repo === repo
         ? undefined : { behavior: 'deny', message: `Only ${owner}/${repo} branch ${branch} from ${base} may be created.` }),
       mcp__github__push_files: async (i) => {
@@ -303,8 +288,8 @@ Commit message: ${message}\nPR title: ${title}\nPR body:\n${body}`,
         const d = await gate(`Open PR ${branch} → ${base} on ${owner}/${repo}`, `Title: ${i.title}\n\n${i.body ?? ''}`);
         return d.approved ? undefined : { behavior: 'deny', message: `Reviewer rejected the PR: ${d.reason}` };
       },
-    } },
-  });
+    },
+  }));
   s.publish = r.output; track(s, 'publish', r);
   if (r.output.problems.length) console.warn(`⚠ publish problems:\n${r.output.problems.join('\n')}`);
 }
@@ -340,13 +325,10 @@ async function triage(ctx: Ctx, s: State) {
   }
   const meta = await ci.getRun(ctx.workflow, runId);
   if (meta.conclusion === 'success') { console.log(`✓ ${ctx.workflow} run ${runId} is green; nothing to triage`); return; }
-  const r = await runAgent({
-    stage: 'triage', runDir: ctx.runDir, systemPrompt: P.FAILURE_INVESTIGATOR, schema: C.Triage,
+  const r = await runAgent(agentSpec('failure-investigator', C.Triage, {
+    runDir: ctx.runDir, mcpServers: qaTools(ctx),
     prompt: `Investigate GitHub Actions workflow "${ctx.workflow}" run ${runId}. Story under test: ${ctx.key}.`,
-    builtinTools: [], mcpServers: qaTools(ctx),
-    autoAllow: ['mcp__qa-tools__ci_get_run', 'mcp__qa-tools__ci_test_report', 'mcp__qa-tools__ci_run_log', 'mcp__qa-tools__jira_get_issue', 'mcp__qa-tools__jira_search'],
-    maxTurns: 25,
-  });
+  }));
   s.triage = r.output; track(s, 'triage', r);
   s.bugs = {};
   // One Jira bug per root cause, not per failing test.
