@@ -1,9 +1,11 @@
-Started by upstream project "demo-shop-deploy" build number 112
-[Pipeline] stage (Install)
-+ npm ci
+##[job] e2e (failure)
+##[group]Run actions/checkout@v7
+Syncing repository: demo/quality-agents
+##[endgroup]
+##[group]Run npm ci
 added 214 packages in 9s
-[Pipeline] stage (E2E)
-+ npx playwright test --reporter=junit,line
+##[endgroup]
+##[group]Run npx playwright test --retries=1
 Running 9 tests using 3 workers
 [chromium] › tests/DEMO-101/cart-total.spec.ts:12:3 › cart total @DEMO-T11 › tax is 8.25% rounded half-up
     Error: expect(locator).toHaveText(expected) failed
@@ -14,13 +16,17 @@ Running 9 tests using 3 workers
     Error: locator.click: Timeout 15000ms exceeded.
     waiting for getByRole('button', { name: 'Checkout', exact: true })
 [chromium] › tests/DEMO-101/cart-remove.spec.ts:20:3 › remove item @DEMO-T13 › removing updates totals
-    Error: page.goto: net::ERR_CONNECTION_REFUSED at http://shop-staging.internal:3000/
-    [webServer] staging pod demo-shop-7d9f restarted (OOMKilled) at 12:04:31
+    Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:3000/
+    [WebServer] Error: listen EADDRINUSE: address already in use :::3000
+    [WebServer] process exited with code 1 before tests finished
 [chromium] › tests/DEMO-101/cart-badge.spec.ts:5:3 › badge @DEMO-T10 › badge increments per add
     Error: expect(locator).toHaveText(expected) failed  Expected: "2"  Received: "1"
     Retry #1 ... passed
   1 flaky
   3 failed
   5 passed (3.5m)
-Recording test results
-Finished: UNSTABLE
+##[endgroup]
+##[group]Run actions/upload-artifact@v7
+Artifact pw-results uploaded
+##[endgroup]
+##[error]Process completed with exit code 1.

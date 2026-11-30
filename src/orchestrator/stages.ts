@@ -13,9 +13,11 @@ import { storyPaths } from './paths.js';
 import { renderStory, renderPlan, renderExploration, renderReport, renderTriage, type HealDecision } from './render.js';
 import { compare } from '../../scripts/assertion-guard.js';
 import { getAdapters } from '../mcp/adapters/index.js';
-import type { JenkinsCase } from '../mcp/adapters/types.js';
+import type { CiCase } from '../mcp/adapters/types.js';
+import { MOCK_DIR } from '../mcp/adapters/mock/state.js';
+import { changedSpecs, reviewSpecs, renderReview, postReview, type DiffSource } from './review.js';
 
-export const STAGES = ['story', 'plan', 'explore', 'generate', 'heal', 'report', 'publish', 'triage'] as const;
+export const STAGES = ['story', 'plan', 'explore', 'generate', 'heal', 'report', 'publish', 'review', 'triage'] as const;
 export type Stage = (typeof STAGES)[number];
 
 export interface Ctx {
@@ -23,8 +25,8 @@ export interface Ctx {
   mode: 'mock' | 'live';
   bug: string; // app variant for the heal stage ("the app changed")
   runDir: string;
-  job: string;
-  build?: number; // triage an existing build instead of triggering one
+  workflow: string; // GitHub Actions workflow file that runs the e2e suite, e.g. e2e.yml
+  runId?: number; // triage an existing workflow run instead of dispatching one
   github: { owner: string; repo: string; base: string };
 }
 
@@ -34,12 +36,13 @@ interface State {
   xray?: C.XrayMapping;
   exploration?: C.Exploration;
   generation?: C.Generation;
-  baseline?: JenkinsCase[];
+  baseline?: CiCase[];
   heals?: HealDecision[];
-  final?: JenkinsCase[];
+  final?: CiCase[];
   report?: C.ReportSummary;
   xrayExecution?: string;
   publish?: C.PublishResult;
+  review?: { verdict: string; blockers: number; url?: string };
   triage?: C.Triage;
   bugs?: Record<string, string>;
   costs: Record<string, { costUsd: number; turns: number; durationMs: number }>;
@@ -306,22 +309,42 @@ Commit message: ${message}\nPR title: ${title}\nPR body:\n${body}`,
   if (r.output.problems.length) console.warn(`⚠ publish problems:\n${r.output.problems.join('\n')}`);
 }
 
-// ---------- 8. CI run + triage ----------
-async function triage(ctx: Ctx, s: State) {
-  const jenkins = getAdapters(ctx.mode).jenkins;
-  let build = ctx.build;
-  if (build === undefined) {
-    if (ctx.mode === 'live') throw new Error('In live mode pass --build <n> to triage an existing Jenkins build.');
-    console.log(`▶ mock Jenkins: running ${ctx.job} with BUG=${ctx.bug} …`);
-    build = (await jenkins.trigger(ctx.job, { BUG: ctx.bug, BRANCH: `qa/${ctx.key}` })).build!;
+// ---------- 8. code review of the test-script PR ----------
+async function review(ctx: Ctx, s: State) {
+  const pr = Number(/\/pull\/(\d+)/.exec(s.publish?.pullRequestUrl ?? '')?.[1]);
+  if (!pr) throw new Error('No pull request from the publish stage to review.');
+  const branch = `qa/${ctx.key}`;
+  let src: DiffSource;
+  if (ctx.mode === 'mock') src = { gitArgs: ['--git-dir', join(MOCK_DIR, 'remote.git')], base: ctx.github.base, head: branch };
+  else {
+    spawnSync('git', ['fetch', '-q', 'origin', ctx.github.base, branch]);
+    src = { base: `origin/${ctx.github.base}`, head: `origin/${branch}` };
   }
-  const meta = await jenkins.getBuild(ctx.job, build);
-  if (meta.result === 'SUCCESS') { console.log(`✓ ${ctx.job} #${build} is green; nothing to triage`); return; }
+  const specs = changedSpecs(src);
+  const result = await reviewSpecs(specs, { runDir: ctx.runDir, storyKey: ctx.key });
+  if (result.run) track(s, 'review', result.run);
+  const body = renderReview(result);
+  write(join(storyPaths(ctx.key).resultsDir, 'code-review.md'), body);
+  const d = await gate(`Post review (${result.review.verdict}, ${result.blockers} blocker(s)) on PR #${pr}`, body);
+  const url = d.approved ? await postReview(result, specs, { mode: ctx.mode, repo: `${ctx.github.owner}/${ctx.github.repo}`, pr }) : undefined;
+  s.review = { verdict: result.review.verdict, blockers: result.blockers, url };
+}
+
+// ---------- 9. CI run + triage ----------
+async function triage(ctx: Ctx, s: State) {
+  const ci = getAdapters(ctx.mode).ci;
+  let runId = ctx.runId;
+  if (runId === undefined) {
+    console.log(`▶ GitHub Actions${ctx.mode === 'mock' ? ' (mock)' : ''}: dispatching ${ctx.workflow} on qa/${ctx.key} with bug=${ctx.bug} …`);
+    runId = (await ci.dispatch(ctx.workflow, `qa/${ctx.key}`, { bug: ctx.bug }, { wait: true })).runId!;
+  }
+  const meta = await ci.getRun(ctx.workflow, runId);
+  if (meta.conclusion === 'success') { console.log(`✓ ${ctx.workflow} run ${runId} is green; nothing to triage`); return; }
   const r = await runAgent({
     stage: 'triage', runDir: ctx.runDir, systemPrompt: P.FAILURE_INVESTIGATOR, schema: C.Triage,
-    prompt: `Investigate Jenkins job "${ctx.job}" build ${build}. Story under test: ${ctx.key}.`,
+    prompt: `Investigate GitHub Actions workflow "${ctx.workflow}" run ${runId}. Story under test: ${ctx.key}.`,
     builtinTools: [], mcpServers: qaTools(ctx),
-    autoAllow: ['mcp__qa-tools__jenkins_get_build', 'mcp__qa-tools__jenkins_test_report', 'mcp__qa-tools__jenkins_console_log', 'mcp__qa-tools__jira_get_issue', 'mcp__qa-tools__jira_search'],
+    autoAllow: ['mcp__qa-tools__ci_get_run', 'mcp__qa-tools__ci_test_report', 'mcp__qa-tools__ci_run_log', 'mcp__qa-tools__jira_get_issue', 'mcp__qa-tools__jira_search'],
     maxTurns: 25,
   });
   s.triage = r.output; track(s, 'triage', r);
@@ -333,7 +356,7 @@ async function triage(ctx: Ctx, s: State) {
     const draft = fs.find((f) => f.bugDraft)?.bugDraft;
     if (!draft) continue;
     const tests = fs.map((f) => `- ${f.test}`).join('\n');
-    const description = `${draft.description}\n\nFailing tests (${fs.length}):\n${tests}\n\nBuild: ${meta.url}`;
+    const description = `${draft.description}\n\nFailing tests (${fs.length}):\n${tests}\n\nGitHub Actions run: ${meta.url}`;
     const d = await gate(`Create 1 Jira bug (${ctx.mode}) for root cause "${cause}" (${fs.length} failing test(s)), linked to ${ctx.key}`,
       `${draft.summary}\n\n${description}\n\nEvidence:\n${fs.flatMap((f) => f.evidence).slice(0, 6).map((e) => `  > ${e}`).join('\n')}`);
     if (!d.approved) continue;
@@ -343,7 +366,7 @@ async function triage(ctx: Ctx, s: State) {
   write(storyPaths(ctx.key).triage, renderTriage(r.output, meta.url, s.bugs));
 }
 
-const IMPL: Record<Stage, (ctx: Ctx, s: State) => Promise<void>> = { story, plan, explore, generate, heal, report, publish, triage };
+const IMPL: Record<Stage, (ctx: Ctx, s: State) => Promise<void>> = { story, plan, explore, generate, heal, report, publish, review, triage };
 
 export async function runPipeline(ctx: Ctx, from: Stage = 'story', to: Stage = 'triage') {
   const s = loadState(ctx);

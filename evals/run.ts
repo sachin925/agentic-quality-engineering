@@ -4,7 +4,7 @@
 //         checkout-renamed -> heal the locator (guard clean), test passes again
 //         total-rounding / zip-validation / slow-products -> report a defect, do NOT heal
 //         A fake heal that the assertion guard blocks is counted separately ("guard saves").
-//  triage Classify recorded Jenkins build #57 (product-bug / test-bug / environment / flaky).
+//  triage Classify recorded GitHub Actions run #57 (product-bug / test-bug / environment / flaky).
 //
 // Needs an Anthropic API key (or a Claude Code login). Usage: npm run eval -- [heal|triage] [--runs N]
 import { cpSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
@@ -26,7 +26,7 @@ const baseCtx = (key: string, bug = ''): Ctx => ({
   mode: 'mock',
   bug,
   runDir: join('runs', 'eval', key),
-  job: 'demo-shop-e2e',
+  workflow: 'e2e.yml',
   github: { owner: 'eval', repo: 'eval', base: 'main' },
 });
 
@@ -98,11 +98,11 @@ ${rows.join('\n')}
 }
 
 async function triageEval() {
-  const truth = JSON.parse(readFileSync('fixtures/jenkins/expected-triage.json', 'utf8'))['demo-shop-e2e#57'] as Record<string, string>;
+  const truth = JSON.parse(readFileSync('fixtures/github-actions/expected-triage.json', 'utf8'))['e2e.yml#57'] as Record<string, string>;
   const rows: string[] = [];
   let correct = 0, total = 0, cost = 0;
   for (let i = 0; i < runs; i++) {
-    const ctx: Ctx = { ...baseCtx('EVAL-TRIAGE'), build: 57 };
+    const ctx: Ctx = { ...baseCtx('EVAL-TRIAGE'), runId: 57 };
     configureGates({ autoApprove: true, auditLog: join(ctx.runDir, 'gates.log') });
     const s = await runPipeline(ctx, 'triage', 'triage');
     cost += s.costs.triage?.costUsd ?? 0;

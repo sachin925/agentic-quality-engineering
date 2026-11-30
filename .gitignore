@@ -19,3 +19,5 @@ test-results/*-chromium/
 # Raw browser snapshots from Playwright MCP and eval scratch reports
 test-results/**/page-*.yml
 test-results/EVAL-*/
+# Output of `qa-agents review` (also posted to the PR / job summary)
+/code-review.md

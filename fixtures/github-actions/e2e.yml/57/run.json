@@ -1,0 +1,1 @@
+{ "workflow": "e2e.yml", "runId": 57, "runNumber": 57, "status": "completed", "conclusion": "failure", "url": "mock://github/actions/runs/57", "branch": "qa/DEMO-101", "headSha": "4f2c9e1", "createdAt": "2026-11-29T12:00:00Z", "inputs": { "bug": "total-rounding,checkout-renamed" } }

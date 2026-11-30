@@ -15,6 +15,6 @@ test('a test case must trace to at least one AC', () => {
 });
 
 test('triage findings need evidence', () => {
-  const r = C.Triage.safeParse({ job: 'j', build: 1, findings: [{ test: 't', classification: 'flaky', confidence: 'high', evidence: [], recommendedAction: 'x' }] });
+  const r = C.Triage.safeParse({ workflow: 'e2e.yml', runId: 1, findings: [{ test: 't', classification: 'flaky', rootCause: 'x', confidence: 'high', evidence: [], recommendedAction: 'x' }] });
   assert.equal(r.success, false);
 });

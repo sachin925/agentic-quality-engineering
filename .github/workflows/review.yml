@@ -1,0 +1,50 @@
+name: review
+
+# AI code review for pull requests that change Playwright test scripts.
+# Layer 1 (deterministic, always runs): spec-lint + assertion-guard on the changed specs.
+# Layer 2 (needs the ANTHROPIC_API_KEY secret): the code-reviewer agent, posted as a COMMENT review.
+# The agent cannot approve or merge. Any blocker fails this check, so a human must look.
+on:
+  pull_request:
+    paths: ['tests/**', 'playwright.config.ts']
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+
+      - name: Deterministic checks (spec-lint + assertion-guard)
+        run: |
+          base="origin/${{ github.base_ref }}"
+          files=$(git diff --name-only --diff-filter=AM "$(git merge-base "$base" HEAD)" HEAD -- tests | grep '\.spec\.ts$' || true)
+          if [ -n "$files" ]; then npx tsx scripts/spec-lint.ts $files; fi
+          npx tsx scripts/assertion-guard.ts --base "$base"
+
+      - name: Code-reviewer agent
+        if: always()
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          QA_STAGE_BUDGET_USD: '1.5'
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::notice::ANTHROPIC_API_KEY is not set (or this is a fork PR): skipping the agent review."
+            exit 0
+          fi
+          npm run qa -- review --base "origin/${{ github.base_ref }}" --head HEAD --pr ${{ github.event.pull_request.number }} --post

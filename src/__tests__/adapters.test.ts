@@ -29,13 +29,14 @@ test('mock Xray imports JUnit and counts failures', async () => {
   assert.equal(executionKey, 'DEMO-EX1');
 });
 
-test('mock Jenkins serves the recorded build with all four failure kinds', async () => {
-  const j = A.getAdapters('mock').jenkins;
-  const b = await j.getBuild('demo-shop-e2e', 'lastBuild');
-  assert.equal(b.number, 57);
-  const r = await j.testReport('demo-shop-e2e', 57);
-  assert.deepEqual(r.cases.map((c) => c.status).sort(), ['FAILED', 'FAILED', 'FAILED', 'FIXED', 'PASSED']);
-  assert.match(await j.consoleLog('demo-shop-e2e', 57, { grep: 'CONNECTION_REFUSED|ECONNREFUSED' }), /ERR_CONNECTION_REFUSED/);
+test('mock GitHub Actions serves the recorded run with all four failure kinds', async () => {
+  const ci = A.getAdapters('mock').ci;
+  const run = await ci.getRun('e2e.yml', 'latest');
+  assert.equal(run.runId, 57);
+  assert.equal(run.conclusion, 'failure');
+  const r = await ci.testReport(57);
+  assert.deepEqual(r.cases.map((c) => c.status).sort(), ['FAILED', 'FAILED', 'FAILED', 'FLAKY', 'PASSED']);
+  assert.match(await ci.runLog(57, { grep: 'CONNECTION_REFUSED|EADDRINUSE' }), /EADDRINUSE/);
 });
 
 test('live mode refuses to run without credentials', async () => {

@@ -34,35 +34,44 @@ export interface XrayAdapter {
   importJunit(junitXml: string, opts: { storyKey?: string; testPlanKey?: string }): Promise<{ executionKey: string }>;
 }
 
-export interface JenkinsBuild {
-  job: string;
-  number: number;
-  result: 'SUCCESS' | 'FAILURE' | 'UNSTABLE' | 'ABORTED' | null;
+/** A GitHub Actions workflow run. */
+export interface CiRun {
+  workflow: string; // workflow file name, e.g. e2e.yml
+  runId: number;
+  runNumber: number;
+  status: 'queued' | 'in_progress' | 'completed';
+  conclusion: 'success' | 'failure' | 'cancelled' | 'skipped' | 'timed_out' | null;
   url: string;
-  timestamp: number;
-  durationMs: number;
-  params: Record<string, string>;
+  branch: string;
+  headSha: string;
+  createdAt: string;
+  inputs: Record<string, string>;
 }
 
-export interface JenkinsCase {
+export interface CiCase {
   name: string;
   className: string;
-  status: 'PASSED' | 'FAILED' | 'SKIPPED' | 'FIXED' | 'REGRESSION';
+  /** FLAKY = failed, then passed on a retry within the same run. */
+  status: 'PASSED' | 'FAILED' | 'SKIPPED' | 'FLAKY';
   errorDetails?: string;
-  errorStackTrace?: string;
   durationSec: number;
 }
 
-export interface JenkinsAdapter {
-  getBuild(job: string, build: number | 'lastBuild'): Promise<JenkinsBuild>;
-  consoleLog(job: string, build: number, opts?: { tailLines?: number; grep?: string }): Promise<string>;
-  testReport(job: string, build: number): Promise<{ passCount: number; failCount: number; skipCount: number; cases: JenkinsCase[] }>;
-  trigger(job: string, params: Record<string, string>): Promise<{ queued: true; build?: number }>;
+export interface CiReport { passCount: number; failCount: number; skipCount: number; flakyCount: number; cases: CiCase[] }
+
+export interface CiAdapter {
+  getRun(workflow: string, run: number | 'latest'): Promise<CiRun>;
+  /** Logs of every job in the run, optionally filtered. */
+  runLog(runId: number, opts?: { tailLines?: number; grep?: string }): Promise<string>;
+  /** Per-test results, from the run's Playwright JSON artifact. */
+  testReport(runId: number): Promise<CiReport>;
+  /** workflow_dispatch. Waits for the run to finish when `wait` is set and returns its id. */
+  dispatch(workflow: string, ref: string, inputs: Record<string, string>, opts?: { wait?: boolean }): Promise<{ dispatched: true; runId?: number }>;
 }
 
 export interface Adapters {
   mode: 'mock' | 'live';
   jira: JiraAdapter;
   xray: XrayAdapter;
-  jenkins: JenkinsAdapter;
+  ci: CiAdapter;
 }
