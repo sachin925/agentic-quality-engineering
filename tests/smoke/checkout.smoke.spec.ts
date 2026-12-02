@@ -7,7 +7,7 @@ test.describe('smoke @smoke', () => {
     await login(page);
     await page.getByRole('button', { name: 'Add Backpack to cart' }).click();
     await page.getByRole('button', { name: 'Add Bike Light to cart' }).click();
-    await page.getByRole('button', { name: /Cart/ }).click();
+    await page.getByRole('button', { name: /^Cart \(\d+\)$/ }).click();
     // 39.98 * 0.0825 = 3.29835 -> $3.30
     await expect(page.getByTestId('subtotal')).toHaveText('$39.98');
     await expect(page.getByTestId('tax')).toHaveText('$3.30');
@@ -17,7 +17,7 @@ test.describe('smoke @smoke', () => {
   test('checkout rejects a non-numeric ZIP', async ({ page }) => {
     await login(page);
     await page.getByRole('button', { name: 'Add Backpack to cart' }).click();
-    await page.getByRole('button', { name: /Cart/ }).click();
+    await page.getByRole('button', { name: /^Cart \(\d+\)$/ }).click();
     await page.getByRole('button', { name: 'Checkout', exact: true }).click();
     await page.getByLabel('First name').fill('Ada');
     await page.getByLabel('Last name').fill('Lovelace');
