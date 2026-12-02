@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import type { z } from 'zod';
 import { jsonSchemaOf } from '../contracts.js';
 import { canUseToolFor, policyHooks, type StagePolicy } from './policy.js';
+import { loadAgent, CONTRACTS } from '../agents/load.js';
 
 export const MODEL = process.env.QA_AGENT_MODEL ?? 'claude-opus-5-5';
 
@@ -74,4 +75,32 @@ export async function runAgent<S extends z.ZodType>(spec: AgentSpec<S>): Promise
     }
   }
   throw new Error(`[${spec.stage}] agent ended without a result`);
+}
+
+/**
+ * Builds a stage's AgentSpec from its file in .claude/agents/. The file is the source of truth for
+ * the prompt, tools, MCP servers, limits, effort and turns. The stage supplies only what is known at
+ * run time: the task prompt, MCP server configs, path placeholders and gate checks.
+ */
+export function agentSpec<S extends z.ZodType>(name: string, schema: S, o: {
+  runDir: string;
+  prompt: string;
+  vars?: Record<string, string>;
+  mcpServers?: Record<string, McpServerConfig>;
+  checks?: StagePolicy['checks'];
+  stage?: string;
+}): AgentSpec<S> {
+  const d = loadAgent(name, o.vars);
+  if ((CONTRACTS as Record<string, z.ZodType>)[d.output] !== schema) throw new Error(`${d.file}: output "${d.output}" is not the contract this stage expects`);
+  const mcpServers: Record<string, McpServerConfig> = {};
+  for (const m of d.mcp) {
+    const cfg = o.mcpServers?.[m];
+    if (!cfg) throw new Error(`${d.file}: declares MCP server "${m}" but the stage did not provide it`);
+    mcpServers[m] = cfg;
+  }
+  return {
+    stage: o.stage ?? d.stage, runDir: o.runDir, systemPrompt: d.systemPrompt, prompt: o.prompt, schema,
+    builtinTools: d.builtinTools, autoAllow: d.autoAllow, mcpServers,
+    policy: { ...d.policy, checks: o.checks }, effort: d.effort, maxTurns: d.maxTurns,
+  };
 }

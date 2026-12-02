@@ -42,17 +42,39 @@ flowchart LR
 
 | # | Agent | Tools | Writes | Gate |
 |---|---|---|---|---|
-| 1 | `story-analyst` | `qa-tools` Jira read | `user-stories/<KEY>.md` (ACs, questions for the PO, risks) | – |
-| 2 | `test-planner` | none | `specs/<KEY>-test-plan.md` with AC traceability | before creating Xray tests |
-| 3 | `explorer` | Playwright MCP, limited to the app's origin | `test-results/<KEY>/exploration/` notes + screenshots | – |
-| 4 | `automation-engineer` | Write in `tests/<KEY>/` only, `npx playwright test tests/<KEY>` only | `tests/<KEY>/*.spec.ts` tagged with Xray keys, verified green on the clean app | – |
-| 5 | `healer` | Read `tests/` only, Playwright MCP, run tests (no Write) | proposals only; approved ones are applied by code | **every heal**, plus assertion-guard |
-| 6 | `reporter` | none | `test-results/<KEY>/report.md` | before Xray results import |
-| 7 | `git-publisher` | GitHub MCP: `create_branch`, `push_files`, `create_pull_request` | branch `qa/<KEY>` + PR, never the base branch | file list + PR |
-| 8 | `code-reviewer` | Read `tests/`, `specs/`, `user-stories/` | `COMMENT` review on the PR + `test-results/<KEY>/code-review.md` | before posting |
-| 9 | `failure-investigator` | GitHub Actions: run, logs, test report (+ Jira read) | `test-results/<KEY>/triage.md`: product-bug / test-bug / environment / flaky, with quoted evidence and root cause | before creating Jira bugs |
+| 1 | [`story-analyst`](.claude/agents/story-analyst.md) | `qa-tools` Jira read | `user-stories/<KEY>.md` (ACs, questions for the PO, risks) | – |
+| 2 | [`test-planner`](.claude/agents/test-planner.md) | none | `specs/<KEY>-test-plan.md` with AC traceability | before creating Xray tests |
+| 3 | [`explorer`](.claude/agents/explorer.md) | Playwright MCP, limited to the app's origin | `test-results/<KEY>/exploration/` notes + screenshots | – |
+| 4 | [`automation-engineer`](.claude/agents/automation-engineer.md) | Write in `tests/<KEY>/` only, `npx playwright test tests/<KEY>` only | `tests/<KEY>/*.spec.ts` tagged with Xray keys, verified green on the clean app | – |
+| 5 | [`healer`](.claude/agents/healer.md) | Read `tests/` only, Playwright MCP, run tests (no Write) | proposals only; approved ones are applied by code | **every heal**, plus assertion-guard |
+| 6 | [`reporter`](.claude/agents/reporter.md) | none | `test-results/<KEY>/report.md` | before Xray results import |
+| 7 | [`git-publisher`](.claude/agents/git-publisher.md) | GitHub MCP: `create_branch`, `push_files`, `create_pull_request` | branch `qa/<KEY>` + PR, never the base branch | file list + PR |
+| 8 | [`code-reviewer`](.claude/agents/code-reviewer.md) | Read `tests/`, `specs/`, `user-stories/` | `COMMENT` review on the PR + `test-results/<KEY>/code-review.md` | before posting |
+| 9 | [`failure-investigator`](.claude/agents/failure-investigator.md) | GitHub Actions: run, logs, test report (+ Jira read) | `test-results/<KEY>/triage.md`: product-bug / test-bug / environment / flaky, with quoted evidence and root cause | before creating Jira bugs |
 
 Stages are resumable (`--from heal`). State, transcripts and costs are in `runs/<KEY>/`.
+
+## Agents are files
+
+Each agent is one Markdown file in [`.claude/agents/`](.claude/agents/), in Claude Code's subagent format. The file holds the agent's description and tools, a `pipeline:` block (stage, output contract, effort, turns, MCP servers, read/write/Bash limits), and its prompt as the body:
+
+```markdown
+---
+name: healer
+description: Investigates failing tests after an app change: heals locator-level test bugs, refuses to heal product bugs ...
+tools: Read, Glob, Grep, Bash, mcp__playwright
+pipeline:
+  stage: heal
+  output: HealProposal
+  reads: [tests]
+  bash: ["npx playwright test {testsDir}"]
+---
+Role: test healer with a strict honesty rule. ...
+```
+
+- **In the pipeline**, [`src/agents/load.ts`](src/agents/load.ts) validates the frontmatter, adds the shared preamble ([`src/agents/_shared.md`](src/agents/_shared.md)) and fills placeholders such as `{testsDir}`. The limits are then **enforced in code** (policy hook, gates, assertion-guard).
+- **In Claude Code**, open the repo and use them directly, e.g. *"@code-reviewer review tests/DEMO-101/cart.spec.ts"*. There the `pipeline:` block is ignored, so its limits are **advice only**.
+- [`src/__tests__/agents.test.ts`](src/__tests__/agents.test.ts) treats the files as code: every agent loads, MCP tools match declared servers, and least privilege is pinned (only `automation-engineer` can write; healer and reviewer can only read `tests/` etc.). A change that widens access fails CI.
 
 ## GitHub Actions
 
@@ -123,7 +145,8 @@ app/                       demo shop (zero deps) + planted-bug switch (opaque fl
 fixtures/                  Jira stories, recorded GitHub Actions run + ground truth
 src/mcp/qa-tools.ts        MCP server: Jira / Xray / GitHub Actions tools (mock | live adapters)
 src/mcp/github-mock.ts     offline stand-in for the GitHub MCP server
-src/agents/prompts.ts      one system prompt per agent
+.claude/agents/*.md        one file per agent: frontmatter (tools, limits, contract) + prompt
+src/agents/load.ts         loads + validates agent files; src/agents/_shared.md is the shared preamble
 src/contracts.ts           zod contracts between stages
 src/orchestrator/          stages, review, gates, tool policy + hooks, Agent SDK runner, renderers, CLI
 scripts/assertion-guard.ts heal guardrail          scripts/spec-lint.ts   deterministic spec checks
