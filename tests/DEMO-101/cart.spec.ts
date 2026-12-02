@@ -78,27 +78,54 @@ test('cart lists each product with its quantity and line price @DEMO-T12', async
 });
 
 test('tax is rounded half-up and the total equals subtotal plus tax @DEMO-T13', async ({ page }) => {
-  await freshSession(page);
-  // Row 6 of the test case (P-1999a + P-1999b = 39.98). Backpack 29.99 + Bike Light 9.99 gives the same subtotal 39.98.
-  // 39.98 x 0.0825 = 3.29835 -> 3.30 (truncation would give 3.29); total 39.98 + 3.30 = 43.28.
-  await addToCart(page, 'Backpack');
-  await addToCart(page, 'Bike Light');
-  await openCart(page);
-  await expectAmounts(page, '$39.98', '$3.30', '$43.28');
+  // Each row is a step, so a failure names the row that broke.
+  await test.step('39.98 -> tax 3.29835 rounds to 3.30 (truncation would give 3.29)', async () => {
+    await freshSession(page);
+    // Row 6 of the test case (P-1999a + P-1999b = 39.98). Backpack 29.99 + Bike Light 9.99 gives the same subtotal 39.98.
+    // 39.98 x 0.0825 = 3.29835 -> 3.30 (truncation would give 3.29); total 39.98 + 3.30 = 43.28.
+    await addToCart(page, 'Backpack');
+    await addToCart(page, 'Bike Light');
+    await openCart(page);
+    await expectAmounts(page, '$39.98', '$3.30', '$43.28');
+  });
 
-  // Extra row from real prices: Bolt T-Shirt only. 15.99 x 0.0825 = 1.319175 -> 1.32 (truncation would give 1.31);
-  // total 15.99 + 1.32 = 17.31.
-  await freshSession(page);
-  await addToCart(page, 'Bolt T-Shirt');
-  await openCart(page);
-  await expectAmounts(page, '$15.99', '$1.32', '$17.31');
+  await test.step('15.99 -> tax 1.319175 rounds to 1.32', async () => {
+    // Extra row from real prices: Bolt T-Shirt only. 15.99 x 0.0825 = 1.319175 -> 1.32 (truncation would give 1.31);
+    // total 15.99 + 1.32 = 17.31.
+    await freshSession(page);
+    await addToCart(page, 'Bolt T-Shirt');
+    await openCart(page);
+    await expectAmounts(page, '$15.99', '$1.32', '$17.31');
+  });
 
-  // Extra row for floating-point drift (row 7 intent): three lines summed in JS floats.
-  // 29.99 + 9.99 + 15.99 = 55.97; 55.97 x 0.0825 = 4.617525 -> 4.62; total 55.97 + 4.62 = 60.59.
-  await freshSession(page);
-  for (const name of ['Backpack', 'Bike Light', 'Bolt T-Shirt']) await addToCart(page, name);
-  await openCart(page);
-  await expectAmounts(page, '$55.97', '$4.62', '$60.59');
+  await test.step('55.97 summed in floats -> tax 4.617525 rounds to 4.62', async () => {
+    // Extra row for floating-point drift (row 7 intent): three lines summed in JS floats.
+    // 29.99 + 9.99 + 15.99 = 55.97; 55.97 x 0.0825 = 4.617525 -> 4.62; total 55.97 + 4.62 = 60.59.
+    await freshSession(page);
+    for (const name of ['Backpack', 'Bike Light', 'Bolt T-Shirt']) await addToCart(page, name);
+    await openCart(page);
+    await expectAmounts(page, '$55.97', '$4.62', '$60.59');
+  });
+
+  await test.step('exact half cent: 16648.5 cents must round UP to $166.49', async () => {
+    // The rows above only tell rounding from truncation: none of them lands on an exact half cent, so a
+    // banker's-rounding (half-even) bug would still pass (code review, docs/evidence-code-review-DEMO-101.md).
+    // With this catalogue (every price is 1 cent below a multiple of $4), an exact half cent needs a subtotal of
+    // 200 cents mod 400, which takes at least 200 units, and single-product carts land on an odd last cent,
+    // where half-up and half-even agree. 1 Backpack + 199 Bike Light: 2999 + 199 x 999 = 201800 cents = $2018.00;
+    // tax = 201800 x 0.0825 = 16648.5 cents (exact). Half-up -> $166.49. Half-even and truncation -> $166.48.
+    // Total 2018.00 + 166.49 = 2184.49.
+    await freshSession(page);
+    await addToCart(page, 'Backpack');
+    await addToCart(page, 'Bike Light'); // one real click: the button is visible and enabled
+    // The other 198 skip Playwright's per-click actionability checks, so this stays well inside the
+    // default test timeout (real clicks took ~10 s of the 15 s budget).
+    const addBikeLight = page.getByRole('button', { name: 'Add Bike Light to cart' });
+    for (let i = 0; i < 198; i++) await addBikeLight.dispatchEvent('click');
+    await expect(badge(page)).toHaveText('200');
+    await openCart(page);
+    await expectAmounts(page, '$2018.00', '$166.49', '$2184.49');
+  });
 });
 
 test('tax is calculated on the whole subtotal, not per line @DEMO-T14', async ({ page }) => {
@@ -176,6 +203,8 @@ test('removing products updates the badge and all amounts without a reload @DEMO
   await page.getByRole('button', { name: 'Remove Backpack' }).click();
   await expect(badge(page)).toHaveText('0');
   await expect(cartLines(page)).toHaveCount(0);
+  // AC5: the amounts update too, not only the badge (the old totals $29.99 / $2.47 / $32.46 must not stay on screen).
+  await expectAmounts(page, '$0.00', '$0.00', '$0.00');
   await expect(checkoutButton(page)).toBeDisabled();
   expect(await marker()).toBe('same-document');
   expect(navigations).toBe(0);
@@ -203,9 +232,9 @@ test('checkout is disabled and cannot be activated when the cart is empty @DEMO-
   expect(page.url()).toBe(startUrl);
   expect(checkoutRequests).toEqual([]);
 
-  // Step 3: keyboard. Tab from "Continue shopping" must not land on Checkout; Enter and Space do nothing.
-  await page.getByRole('button', { name: 'Continue shopping' }).focus();
-  await page.keyboard.press('Tab');
+  // Step 3: keyboard. A natively disabled button cannot take focus, so keyboard users cannot reach it.
+  // (The earlier version tabbed from "Continue shopping", which passed whatever the DOM order was.)
+  await checkoutButton(page).focus();
   await expect(checkoutButton(page)).not.toBeFocused();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Space');
